@@ -238,7 +238,9 @@ BOOST_FIXTURE_TEST_CASE( repair_restores_the_totals, eosio_voteshare_3_4_0_teste
 
 // Claims are resumed in the upgrade transaction itself, before a single row is repaired. The
 // contract still refuses them while the total rate is negative, and after that any share that is
-// larger than the total, so the bucket cannot be emptied however the repair is paced.
+// larger than the total, so no single claim can take the bucket however the repair is paced.
+// A smaller claim made after the rate has turned positive and before the last row is repaired
+// is still paid from a short total: the repair has to run to its end without a pause.
 BOOST_FIXTURE_TEST_CASE( resumed_claims_wait_for_the_repair, eosio_voteshare_3_4_0_tester, * boost::unit_test::tolerance(1e-10) ) try {
    cycle_stake_through_throwaways();
    advance_to_just_before_zero();
@@ -265,10 +267,22 @@ BOOST_FIXTURE_TEST_CASE( resumed_claims_wait_for_the_repair, eosio_voteshare_3_4
    BOOST_REQUIRE_EQUAL( wasm_assert_msg( "vote share exceeds the total vote share" ), claim( honest ) );
    BOOST_REQUIRE_EQUAL( pool, get_balance( "eosio.voters"_n ).get_amount() );
 
+   // The smaller share is paid, and paid too much: its part of the short total, not of the sum
+   // of the shares. This is what remains open until the last damaged row is repaired.
+   const double  own      = share_at_total( attacker );
+   const double  of_short = own / total_share();
+   const double  of_sum   = own / ( own + share_at_total( honest ) );
+   BOOST_REQUIRE( of_short > 1.2 * of_sum );
+   const asset   before   = get_balance( attacker );
+   BOOST_REQUIRE_EQUAL( success(), claim( attacker ) );
+   const int64_t reward   = ( get_balance( attacker ) - before ).get_amount();
+   const double  full     = double( bucket() + reward );
+   BOOST_REQUIRE( reward > 1.2 * of_sum * full );
+   BOOST_REQUIRE( reward < full );
+
    BOOST_REQUIRE_EQUAL( success(), repair( { throwaways.begin() + 7, throwaways.end() } ) );
    require_totals_match_rows();
    require_fair_claim( honest );
-   require_fair_claim( attacker );
 } FC_LOG_AND_RETHROW()
 
 // The total has already passed zero when the upgrade lands: claims were failing, nothing is lost.
