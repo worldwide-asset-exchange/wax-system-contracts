@@ -441,6 +441,7 @@ namespace eosiosystem {
 
    int64_t system_contract::collect_voter_reward(const name owner) {
       require_auth(owner);
+      check( !voter_claim_state_singleton( get_self(), get_self().value ).get_or_default().paused, "voter claims are paused" );
 
       check( _gstate.total_activated_stake >= min_activated_stake,
                     "cannot claim rewards until the chain is activated (at least 15% of all tokens participate in voting)" );
@@ -480,20 +481,30 @@ namespace eosiosystem {
 
    void system_contract::update_voter_votepay_share(const voters_table::const_iterator& voter_itr) {
       auto ct = current_time_point();
-      double new_unpaid_voteshare = voter_itr->unpaid_voteshare;
+      // A row can carry a negative share or rate from before the rate was limited to the voter's
+      // own stake. The voter is owed the non-negative part; drained_voteshare is what the negative
+      // part took from the global total, and it is returned below. It is zero for every other row.
+      double new_unpaid_voteshare = non_negative_vote_weight( voter_itr->unpaid_voteshare );
+      double drained_voteshare    = non_negative_vote_weight( -voter_itr->unpaid_voteshare );
       if (voter_itr->unpaid_voteshare_last_updated != time_point() && voter_itr->unpaid_voteshare_last_updated < current_time_point()) {
-         new_unpaid_voteshare += voter_itr->unpaid_voteshare_change_rate * double((ct - voter_itr->unpaid_voteshare_last_updated).count() / 1E6);
+         const double elapsed = double((ct - voter_itr->unpaid_voteshare_last_updated).count() / 1E6);
+         new_unpaid_voteshare += non_negative_vote_weight( voter_itr->unpaid_voteshare_change_rate ) * elapsed;
+         drained_voteshare    += non_negative_vote_weight( -voter_itr->unpaid_voteshare_change_rate ) * elapsed;
       }
       double new_change_rate{0};
       uint32_t min_bps_required = *_gstate4.min_bps_voting_reward;
       if(voter_itr->producers.size() >= min_bps_required || voter_itr->proxy){
-         new_change_rate = voter_itr->last_vote_weight - voter_itr->proxied_vote_weight;
+         // The voter's own stake only. Weight delegated to a proxy earns for the accounts that
+         // delegate it, and proxied_vote_weight stays on the row after a proxy unregisters.
+         new_change_rate = stake2vote( voter_itr->staked );
       }
       double change_rate_delta = new_change_rate - voter_itr->unpaid_voteshare_change_rate;
 
       if (_gstate.total_unpaid_voteshare_last_updated != time_point() && _gstate.total_unpaid_voteshare_last_updated < current_time_point()) {
          _gstate.total_unpaid_voteshare += _gstate.total_voteshare_change_rate * double((ct - _gstate.total_unpaid_voteshare_last_updated).count() / 1E6);
       }
+
+      _gstate.total_unpaid_voteshare += drained_voteshare;
 
       eosio::print("Calculating _gstate.total_voteshare_change_rate: ", change_rate_delta);
       _gstate.total_voteshare_change_rate += change_rate_delta;
@@ -504,6 +515,25 @@ namespace eosiosystem {
          v.unpaid_voteshare_last_updated = ct;
          v.unpaid_voteshare_change_rate = new_change_rate;
       });
+   }
+
+   void system_contract::pausevclaims( bool paused ) {
+      require_auth( get_self() );
+      voter_claim_state_singleton( get_self(), get_self().value ).set( voter_claim_state{ paused }, get_self() );
+   }
+
+   void system_contract::repairvoters( const std::vector<name>& voters ) {
+      bool repaired = false;
+      for( const auto& owner : voters ) {
+         auto voter = _voters.find( owner.value );
+         // Skip rather than fail, so one row settled by its owner in the meantime cannot block a batch.
+         if( voter == _voters.end() || ( voter->unpaid_voteshare >= 0 && voter->unpaid_voteshare_change_rate >= 0 ) ) {
+            continue;
+         }
+         update_voter_votepay_share( voter );
+         repaired = true;
+      }
+      check( repaired, "no damaged vote share to repair" );
    }
 
    void system_contract::propagate_weight_change( const voter_info& voter ) {

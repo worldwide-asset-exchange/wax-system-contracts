@@ -348,7 +348,7 @@ namespace eosiosystem {
 
       double              unpaid_voteshare = 0;
       time_point          unpaid_voteshare_last_updated;
-      double              unpaid_voteshare_change_rate;
+      double              unpaid_voteshare_change_rate = 0;
       time_point          last_claim_time;
 
       //  Every time a vote is cast we must first "undo" the last vote weight, before casting the
@@ -819,6 +819,17 @@ namespace eosiosystem {
       EOSLIB_SERIALIZE( eosio_global_state8, (annual_rate_bps)(producers_bps)(voters_bps)(savings_bps) )
    };
    typedef eosio::singleton< "global.c"_n, eosio_global_state8 > global_state8_singleton;
+
+   // Whether voter rewards can be claimed, set by pausevclaims. An absent row means paused: that
+   // is the state of mainnet at the upgrade that adds this table, and a reward is only correct
+   // once every damaged voter row has been settled (see repairvoters).
+   struct [[eosio::table("global.d"), eosio::contract("eosio.system")]] voter_claim_state {
+      bool paused = true;
+
+      EOSLIB_SERIALIZE( voter_claim_state, (paused) )
+   };
+   typedef eosio::singleton< "global.d"_n, voter_claim_state > voter_claim_state_singleton;
+
    // WCAP-SYS-2026-018: `T{}` in the contract constructor must be value-initialisation, not a
    // user-provided constructor that leaves a scalar indeterminate. global2/3/4 cannot be
    // aggregates (explicit member constructors) and rely on every scalar having an initializer.
@@ -1312,6 +1323,39 @@ namespace eosiosystem {
          [[eosio::action]]
          void voterclaim(const name owner);
 
+         /**
+          * Repair voter rows whose reward accounting is negative.
+          *
+          * @details Up to wax-3.4.1 an account that unregistered as a proxy and then voted got a
+          * negative vote share rate, which drained the global total every voter's reward is
+          * divided by. This settles such rows and returns what they drained to the total. Rows
+          * that are not damaged, or do not exist, are skipped.
+          *
+          * No authority is required: a damaged row has one correct value, computed from the row
+          * itself, and no other row is changed.
+          *
+          * @param voters - the accounts to repair.
+          *
+          * @pre At least one of the rows is damaged
+          */
+         [[eosio::action]]
+         void repairvoters( const std::vector<name>& voters );
+
+         /**
+          * Pause or resume voter reward claims.
+          *
+          * @details Applies to voterclaim and claimgbmvote. Rewards keep accruing while paused.
+          * Claims are paused until this action is first called: resume them only after a scan of
+          * the voters table shows no negative share or rate and both global totals equal the sums
+          * over all rows.
+          *
+          * @param paused - true to refuse claims, false to accept them.
+          *
+          * @pre Requires the authority of the contract account itself (msig)
+          */
+         [[eosio::action]]
+         void pausevclaims( bool paused );
+
          // functions defined in producer_pay.cpp
 
 #ifdef SYSTEM_CONFIGURABLE_WASM_LIMITS
@@ -1740,6 +1784,8 @@ namespace eosiosystem {
        using rm_standby_block_action = eosio::action_wrapper<"allowsb"_n, &system_contract::allowsb>;
        using setrngrate_action = eosio::action_wrapper<"setrngrate"_n, &system_contract::setrngrate>;
        using setinflation_action = eosio::action_wrapper<"setinflation"_n, &system_contract::setinflation>;
+       using pausevclaims_action = eosio::action_wrapper<"pausevclaims"_n, &system_contract::pausevclaims>;
+       using repairvoters_action = eosio::action_wrapper<"repairvoters"_n, &system_contract::repairvoters>;
        using setguildcont_action = eosio::action_wrapper<"setguildcont"_n, &system_contract::setguildcont>;
        using setbpscale_action = eosio::action_wrapper<"setbpscale"_n, &system_contract::setbpscale>;
        using setbpdefscore_action = eosio::action_wrapper<"setbpdefscore"_n, &system_contract::setbpdefscore>;

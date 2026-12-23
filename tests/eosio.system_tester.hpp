@@ -70,6 +70,9 @@ public:
          BOOST_REQUIRE_EQUAL(abi_serializer::to_abi(accnt.abi, abi), true);
          abi_ser.set_abi(abi, abi_serializer::create_yield_function(abi_serializer_max_time));
       }
+
+      // Voter claims are paused until the first pausevclaims call.
+      base_tester::push_action( config::system_account_name, "pausevclaims"_n, config::system_account_name, mvo()("paused", false) );
    }
 
    // Deploys the ORNG contract to an existing `account`, approves its code hash in the system

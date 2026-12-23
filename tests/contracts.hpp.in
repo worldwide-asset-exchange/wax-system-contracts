@@ -28,6 +28,9 @@ struct contracts {
       static std::vector<uint8_t> msig_wasm_deployed_2022() { return read_wasm("${CMAKE_CURRENT_SOURCE_DIR}/test_contracts/deployed/eosio.msig/eosio.msig-2022-12-08.wasm"); }
       static std::vector<uint8_t> msig_wasm_deployed_2026() { return read_wasm("${CMAKE_CURRENT_SOURCE_DIR}/test_contracts/deployed/eosio.msig/eosio.msig-2026-11-11.wasm"); }
       static std::vector<char>    msig_abi_deployed() { return read_abi("${CMAKE_CURRENT_SOURCE_DIR}/test_contracts/deployed/eosio.msig/eosio.msig.abi"); }
+      // eosio.system as live on mainnet eosio since 2026-10-26 (wax-3.4.0, sha256 7bb732e8...).
+      static std::vector<uint8_t> system_wasm_deployed_3_4_0() { return read_wasm("${CMAKE_CURRENT_SOURCE_DIR}/test_contracts/deployed/eosio.system/eosio.system-wax-3.4.0.wasm"); }
+      static std::vector<char>    system_abi_deployed_3_4_0() { return read_abi("${CMAKE_CURRENT_SOURCE_DIR}/test_contracts/deployed/eosio.system/eosio.system-wax-3.4.0.abi"); }
       static std::vector<uint8_t> system_wasm_v3_1() { return read_wasm("${CMAKE_CURRENT_SOURCE_DIR}/test_contracts/old_versions/v3.1.0/eosio.system/eosio.system.wasm"); }
       static std::vector<char>    system_abi_v3_1() { return read_abi("${CMAKE_CURRENT_SOURCE_DIR}/test_contracts/old_versions/v3.1.0/eosio.system/eosio.system.abi"); }
 
