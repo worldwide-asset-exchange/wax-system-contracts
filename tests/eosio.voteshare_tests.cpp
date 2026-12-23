@@ -236,6 +236,41 @@ BOOST_FIXTURE_TEST_CASE( repair_restores_the_totals, eosio_voteshare_3_4_0_teste
    BOOST_REQUIRE_EQUAL( paused, claim( honest ) );
 } FC_LOG_AND_RETHROW()
 
+// Claims are resumed in the upgrade transaction itself, before a single row is repaired. The
+// contract still refuses them while the total rate is negative, and after that any share that is
+// larger than the total, so the bucket cannot be emptied however the repair is paced.
+BOOST_FIXTURE_TEST_CASE( resumed_claims_wait_for_the_repair, eosio_voteshare_3_4_0_tester, * boost::unit_test::tolerance(1e-10) ) try {
+   cycle_stake_through_throwaways();
+   advance_to_just_before_zero();
+   upgrade();
+   BOOST_REQUIRE_EQUAL( success(), pause( false ) );
+
+   const int64_t pool = get_balance( "eosio.voters"_n ).get_amount();
+   const auto negative_rate = wasm_assert_msg( "voter claims are paused: the total vote share rate is negative" );
+   BOOST_REQUIRE( total_rate() < 0 );
+   BOOST_REQUIRE_EQUAL( negative_rate, claim( attacker ) );
+   BOOST_REQUIRE_EQUAL( negative_rate, claim( honest ) );
+   BOOST_REQUIRE_EQUAL( negative_rate, push_action( attacker, "claimgbmvote"_n, mvo()("owner", attacker) ) );
+
+   // Four of ten: the rate is still negative.
+   BOOST_REQUIRE_EQUAL( success(), repair( { throwaways.begin(), throwaways.begin() + 4 } ) );
+   BOOST_REQUIRE( total_rate() < 0 );
+   BOOST_REQUIRE_EQUAL( negative_rate, claim( honest ) );
+
+   // Seven of ten: the rate is positive, the total is still smaller than the honest voter's share.
+   BOOST_REQUIRE_EQUAL( success(), repair( { throwaways.begin() + 4, throwaways.begin() + 7 } ) );
+   BOOST_REQUIRE( total_rate() > 0 );
+   BOOST_REQUIRE( total_share() > 0 );
+   BOOST_REQUIRE( total_share() < share_at_total( honest ) );
+   BOOST_REQUIRE_EQUAL( wasm_assert_msg( "vote share exceeds the total vote share" ), claim( honest ) );
+   BOOST_REQUIRE_EQUAL( pool, get_balance( "eosio.voters"_n ).get_amount() );
+
+   BOOST_REQUIRE_EQUAL( success(), repair( { throwaways.begin() + 7, throwaways.end() } ) );
+   require_totals_match_rows();
+   require_fair_claim( honest );
+   require_fair_claim( attacker );
+} FC_LOG_AND_RETHROW()
+
 // The total has already passed zero when the upgrade lands: claims were failing, nothing is lost.
 BOOST_FIXTURE_TEST_CASE( repair_after_the_total_went_negative, eosio_voteshare_3_4_0_tester, * boost::unit_test::tolerance(1e-10) ) try {
    cycle_stake_through_throwaways();

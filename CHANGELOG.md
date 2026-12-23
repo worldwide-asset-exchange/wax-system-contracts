@@ -19,6 +19,11 @@ BREAKING CHANGES:
 
 - Voter claims (`voterclaim`, `claimgbmvote`) are refused until `pausevclaims(false)` has been
   called once. Call it in the transaction that deploys the code to keep claims open.
+- Voter claims are also refused, whatever `pausevclaims` says, while `total_voteshare_change_rate`
+  is negative ("voter claims are paused: the total vote share rate is negative") and when the
+  claimer's share is larger than `total_unpaid_voteshare` ("vote share exceeds the total vote
+  share"). Both mean damaged rows still wait for `repairvoters`; neither state exists once the
+  repair is complete.
 
 FEATURES:
 
