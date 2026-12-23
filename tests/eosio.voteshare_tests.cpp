@@ -4,6 +4,7 @@
 
 #include <boost/test/unit_test.hpp>
 #include <cmath>
+#include <eosio/chain/global_property_object.hpp>
 
 #include "eosio.system_tester.hpp"
 
@@ -389,6 +390,111 @@ BOOST_AUTO_TEST_CASE( undamaged_voters_are_bit_identical_to_3_4_0 ) try {
    both( []( T& t ) { return t.claim( t.honest ); } );
    BOOST_REQUIRE_EQUAL( live.get_balance( live.honest ), fixed.get_balance( fixed.honest ) );
    BOOST_REQUIRE_EQUAL( live.get_balance( live.attacker ), fixed.get_balance( fixed.attacker ) );
+} FC_LOG_AND_RETHROW()
+
+// deploy/wax-3.4.2/propose.json, byte for byte, on a chain set up like mainnet: wax-3.4.0 as
+// eosio, the eosio.msig build live since 2026-11-11, mainnet's chain parameters (inline actions
+// limited to 300000 bytes, less than the WASM), eosio@active held by two of three admin accounts.
+BOOST_FIXTURE_TEST_CASE( mainnet_proposals_deploy_the_upgrade, eosio_voteshare_3_4_0_tester, * boost::unit_test::tolerance(1e-10) ) try {
+   const account_name proposer = "4tioi.waa"_n;
+   const std::vector<account_name> admins = { "admin1.wax"_n, "admin2.wax"_n, "admin3.wax"_n };
+   const std::string deployed = "0f6cc4d64ec635833352efe3440817760038d2cfb93aedf14361c1eefff03952";
+
+   cycle_stake_through_throwaways();
+   produce_block( fc::hours(24) );
+
+   const asset resources = core_sym::from_string("1000000.0000");
+   create_account_with_resources( "eosio.msig"_n, config::system_account_name, core_sym::from_string("5000.0000"), false, resources, resources );
+   base_tester::push_action( config::system_account_name, "setpriv"_n, config::system_account_name, mvo()("account", "eosio.msig")("is_priv", 1) );
+   set_code( "eosio.msig"_n, contracts::util::msig_wasm_deployed_2026() );
+   set_abi( "eosio.msig"_n, contracts::util::msig_abi_deployed().data() );
+   for( auto a : admins ) {
+      create_account_with_resources( a, config::system_account_name, core_sym::from_string("10.0000"), false, resources, resources );
+   }
+   create_account_with_resources( proposer, config::system_account_name, core_sym::from_string("10.0000"), false, resources, resources );
+   BOOST_REQUIRE_EQUAL( success(), buyrambytes( config::system_account_name, proposer, 600000 ) );
+   produce_block();
+
+   signed_transaction propose;
+   const fc::variant proposals = fc::json::from_file( contracts::util::wax_3_4_2_proposals() );
+   for( const auto& a : proposals["actions"].get_array() ) {
+      propose.actions.push_back( a.as<action>() );
+   }
+   BOOST_REQUIRE_EQUAL( 2u, propose.actions.size() );
+
+   // The last action of wax342 sets the parameters that are live on mainnet: start from them.
+   transaction wax342;
+   {
+      const auto& data = propose.actions[1].data;
+      fc::datastream<const char*> ds( data.data(), data.size() );
+      account_name by, proposal_name;
+      std::vector<permission_level> requested;
+      fc::raw::unpack( ds, by );
+      fc::raw::unpack( ds, proposal_name );
+      fc::raw::unpack( ds, requested );
+      fc::raw::unpack( ds, wax342 );
+      BOOST_REQUIRE_EQUAL( 0u, ds.remaining() );
+      BOOST_REQUIRE_EQUAL( proposer, by );
+      BOOST_REQUIRE_EQUAL( "wax342"_n, proposal_name );
+      BOOST_REQUIRE_EQUAL( 3u, requested.size() );
+   }
+   {
+      signed_transaction trx;
+      trx.actions.push_back( wax342.actions.back() );
+      set_transaction_headers( trx );
+      trx.sign( get_private_key( config::system_account_name, "active" ), control->get_chain_id() );
+      push_transaction( trx );
+      produce_block();
+   }
+   const auto inline_limit = [&] { return control->get_global_properties().configuration.max_inline_action_size; };
+   BOOST_REQUIRE_EQUAL( 300000u, inline_limit() );
+   BOOST_REQUIRE( contracts::system_wasm().size() > inline_limit() );
+
+   // From here nothing is signed for eosio: its active permission is two of the three admins.
+   set_authority( config::system_account_name, config::active_name,
+                  authority( 2, {}, { { { admins[0], config::active_name }, 1 }, { { admins[1], config::active_name }, 1 }, { { admins[2], config::active_name }, 1 } } ),
+                  config::owner_name, { { config::system_account_name, config::active_name } }, { get_private_key( config::system_account_name, "active" ) } );
+   produce_block();
+
+   const auto code_hash = [&] { return control->db().get<account_metadata_object,by_name>( config::system_account_name ).code_hash.str(); };
+   const std::string live = code_hash();
+   BOOST_REQUIRE( live != deployed );
+
+   set_transaction_headers( propose );
+   propose.sign( get_private_key( proposer, "active" ), control->get_chain_id() );
+   push_transaction( propose );
+   produce_block();
+
+   const auto msig = [&]( account_name actor, action_name act, const variant_object& data ) {
+      base_tester::push_action( "eosio.msig"_n, act, actor, data );
+      produce_block();
+   };
+   const auto exec = [&] { msig( proposer, "exec"_n, mvo()("proposer", proposer)("proposal_name", "wax342")("executer", proposer) ); };
+
+   // One approval is not enough, and a failed exec changes nothing.
+   msig( admins[1], "approve"_n, mvo()("proposer", proposer)("proposal_name", "wax342")("level", permission_level{ admins[1], config::active_name }) );
+   BOOST_REQUIRE_EXCEPTION( exec(), eosio_assert_message_exception, eosio_assert_message_is( "transaction authorization failed" ) );
+   BOOST_REQUIRE_EQUAL( live, code_hash() );
+   BOOST_REQUIRE_EQUAL( 300000u, inline_limit() );
+
+   msig( admins[2], "approve"_n, mvo()("proposer", proposer)("proposal_name", "wax342")("level", permission_level{ admins[2], config::active_name }) );
+   exec();
+
+   BOOST_REQUIRE_EQUAL( deployed, code_hash() );
+   BOOST_REQUIRE_EQUAL( 300000u, inline_limit() );
+   BOOST_REQUIRE( get_row_by_account( "eosio.msig"_n, proposer, "proposal"_n, "code342"_n ).empty() );
+   BOOST_REQUIRE( get_row_by_account( "eosio.msig"_n, proposer, "proposal"_n, "wax342"_n ).empty() );
+   const auto claim_state = get_row_by_account( config::system_account_name, config::system_account_name, "global.d"_n, "global.d"_n );
+   BOOST_REQUIRE_EQUAL( 1u, claim_state.size() );
+   BOOST_REQUIRE_EQUAL( 0, claim_state[0] );    // pausevclaims(false) ran in the new code
+
+   // The deployed code is the one that refuses claims until the rows are repaired.
+   load_abi();
+   BOOST_REQUIRE( total_rate() < 0 );
+   BOOST_REQUIRE_EQUAL( wasm_assert_msg( "voter claims are paused: the total vote share rate is negative" ), claim( honest ) );
+   BOOST_REQUIRE_EQUAL( success(), repair( throwaways ) );
+   require_totals_match_rows();
+   require_fair_claim( honest );
 } FC_LOG_AND_RETHROW()
 
 BOOST_AUTO_TEST_SUITE_END()
