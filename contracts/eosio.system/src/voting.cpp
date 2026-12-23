@@ -25,6 +25,10 @@ namespace eosiosystem {
       return v >= 0 ? v : 0;
    }
 
+   // How far one voter's share may exceed the total of all shares before its claim is refused.
+   // Both are sums of rate * seconds kept as doubles; they agree to far better than this.
+   static constexpr double voteshare_rounding_slack = 1.000001;
+
    using eosio::const_mem_fun;
    using eosio::current_time_point;
    using eosio::indexed_by;
@@ -457,9 +461,18 @@ namespace eosiosystem {
       fill_buckets();
       _gstate.total_unpaid_voteshare += _gstate.total_voteshare_change_rate * double((ct - _gstate.total_unpaid_voteshare_last_updated).count() / 1E6);
       _gstate.total_unpaid_voteshare_last_updated = ct;
+      // A reward is the voter's share of the total, so it is only correct while the totals are the
+      // sums over the voter rows. Two states say they are not, and both are refused (fail closed)
+      // rather than paid from the bucket, whatever pausevclaims says:
+      // - a negative total rate. No voter has a negative rate, so this means damaged rows are
+      //   still waiting for repairvoters; until then the total is short and every claim overpays.
+      // - a share above the total. With the rate positive again but the repair unfinished, the
+      //   total can still be smaller than one voter's share; paying it would empty the bucket.
+      check( _gstate.total_voteshare_change_rate >= 0, "voter claims are paused: the total vote share rate is negative" );
       check(_gstate.total_unpaid_voteshare > 0, "no rewards available.");
 
       double unpaid_voteshare = voter.unpaid_voteshare + voter.unpaid_voteshare_change_rate * double((ct - voter.unpaid_voteshare_last_updated).count() / 1E6);
+      check( unpaid_voteshare <= _gstate.total_unpaid_voteshare * voteshare_rounding_slack, "vote share exceeds the total vote share" );
 
       int64_t reward = _gstate.voters_bucket * (unpaid_voteshare / _gstate.total_unpaid_voteshare);
       check(reward > 0, "no rewards available.");
