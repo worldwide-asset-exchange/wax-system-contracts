@@ -31,6 +31,10 @@ from totals that were again the sums over the voter rows.
 - `deploy/system-contract.sh build wax-3.4.2` builds the tag in the pinned image; the WASM it
   writes has the hash above.
 
+`repairvoters` exists in `wax-3.4.2` only; `wax-3.4.3` removes it. `./repair.py push` therefore
+works against a chain that runs `wax-3.4.2` and nowhere else. `./repair.py scan` works against any
+version; `API=<url> ./repair.py scan` reads another chain.
+
 `./check.py` (no argument) and `./check.py chain` compared `propose.json` with mainnet before and
 after the proposal; they fail now, because the proposals no longer exist. `./repair.py push
 <account>` is what a repair would run; a clean scan leaves it nothing to do.

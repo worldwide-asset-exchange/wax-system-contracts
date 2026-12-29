@@ -35,6 +35,7 @@ Block.one implements and maintains EOSIO open source platform which contains, as
 4. [Standby producers — `setsbslot`, `setsbratio`](04_guides/12_runbook-standbys.md)
 5. [Active producer count — `setprodcnt`, `setminbpvote`](04_guides/13_runbook-producer-count.md)
 6. [Upgrading an allow-listed contract — `guilds.oig`, `orng.wax`](04_guides/14_runbook-allowlisted-contract-upgrade.md)
+7. [Pausing voter reward claims — `pausevclaims`](04_guides/15_runbook-voter-claim-pause.md)
 
 ## Build and deploy
 To build and deploy the system contract follow the instruction from [Build and deploy](03_build-and-deploy.md) section.
