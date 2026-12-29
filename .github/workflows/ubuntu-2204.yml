@@ -27,6 +27,11 @@ jobs:
           # Prune unused Docker objects (images, containers, volumes, and networks)
           docker system prune --all --force
 
+          # The hosted runner image leaves about 13 GB free, less than the development image
+          # needs unpacked. Remove preinstalled toolchains this job never uses.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+                      /opt/hostedtoolcache/CodeQL /usr/share/swift
+
           # Show disk space usage
           df -h
       - name: Build & tests

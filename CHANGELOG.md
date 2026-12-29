@@ -10,6 +10,37 @@ IMPROVEMENTS:
 
 BUG FIXES:
 
+## wax-3.4.2
+
+Security fix for the voter rewards of `eosio.system`. ABI change: new actions `repairvoters` and
+`pausevclaims`, new table `global.d`; no existing table or action changes.
+
+BREAKING CHANGES:
+
+- Voter claims (`voterclaim`, `claimgbmvote`) are refused until `pausevclaims(false)` has been
+  called once. Call it in the transaction that deploys the code to keep claims open.
+- Voter claims are also refused, whatever `pausevclaims` says, while `total_voteshare_change_rate`
+  is negative ("voter claims are paused: the total vote share rate is negative") and when the
+  claimer's share is larger than `total_unpaid_voteshare` ("vote share exceeds the total vote
+  share"). Both mean damaged rows still wait for `repairvoters`; neither state exists once the
+  repair is complete.
+
+FEATURES:
+
+- `repairvoters(voters)` settles voter rows whose recorded share or rate is negative and returns
+  what they drained to `total_unpaid_voteshare`. No authority required.
+- `pausevclaims(paused)` pauses or resumes voter claims (`eosio` authority). Rewards keep accruing.
+
+IMPROVEMENTS:
+
+BUG FIXES:
+
+- An account that unregistered as a proxy while weight was still delegated to it, and then voted,
+  got a negative `unpaid_voteshare_change_rate`. The rate outlived the delegation, so one stake
+  could be cycled through many accounts until the global rate was negative and
+  `total_unpaid_voteshare` fell to zero, at which point a single `voterclaim` took the whole
+  voters bucket. The rate is now the weight of the voter's own stake.
+
 ## wax-3.4.1
 
 Security fix for `eosio.msig` (WBP-2086). No ABI change. `eosio.system` is unchanged: this tag
