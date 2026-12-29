@@ -61,13 +61,13 @@ for emergencies and testnets, not for routine use.
 
 ## `min_bps_voting_reward` — things that are easy to miss
 
-- **A voter's eligibility is re-evaluated only when they vote.** `update_voter_votepay_share` runs
-  inside `voteproducer`, nowhere else — not on stake changes, not on claims. After
-  `setminbpvote 6`, a voter with 5 producers keeps accruing at their old rate until they next call
-  `voteproducer` (any `voteproducer`, even with the same list, re-evaluates). Likewise a voter with
-  5 producers who was below an old minimum of 6 gains nothing from `setminbpvote 5` until they
-  re-vote. **Announce the change and ask voters to re-cast.** Wallets that re-vote on every stake
-  change pick it up quickly; dormant voters never do.
+- **A voter's eligibility is re-evaluated only when they vote or change their stake.**
+  `update_voter_votepay_share` runs at the end of `voteproducer` and of `delegatebw` /
+  `undelegatebw` by a voter who has a vote in place, nowhere else — not on claims. After
+  `setminbpvote 6`, a voter with 5 producers keeps accruing at their old rate until they next vote
+  or stake (any `voteproducer`, even with the same list, re-evaluates). Likewise a voter with
+  5 producers who was below an old minimum of 6 gains nothing from `setminbpvote 5` until then.
+  **Announce the change and ask voters to re-cast.** Dormant voters never pick it up.
   *Severity: low.* It is a fairness lag, not a loss: nobody is paid from a bucket they did not
   accrue into, and the clamp-down-only behaviour means a cut can never leave `min > count`. The
   only way to make it immediate is a contract change (re-evaluate at `voterclaim`), which is not

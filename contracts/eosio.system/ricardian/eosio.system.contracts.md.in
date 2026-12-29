@@ -424,17 +424,6 @@ icon: @ICON_BASE_URL@/@ADMIN_ICON_URI@
 
 {{$action.account}} {{#if paused}}pauses{{else}}resumes{{/if}} the payment of voter rewards. Rewards continue to accrue while claims are paused.
 
-<h1 class="contract">repairvoters</h1>
-
----
-spec_version: "0.2.0"
-title: Repair Voter Reward Shares
-summary: 'Repair voter rows whose reward share is negative'
-icon: @ICON_BASE_URL@/@ACCOUNT_ICON_URI@
----
-
-Settle the reward share of each account in {{voters}} whose recorded share or rate is negative, and return the difference to the total that all voter rewards are divided by. Accounts whose record is not damaged are left unchanged. No tokens are transferred.
-
 <h1 class="contract">sellram</h1>
 
 ---

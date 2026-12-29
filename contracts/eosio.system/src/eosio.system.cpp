@@ -519,6 +519,10 @@ namespace eosiosystem {
          m.quote.balance.amount = system_token_supply.amount / 1000;
          m.quote.balance.symbol = core;
       });
+
+      // No voter row exists yet, so none is damaged: voter claims start open. Without this row
+      // they are paused (see voter_claim_state), which is for chains upgraded from older code.
+      voter_claim_state_singleton( get_self(), get_self().value ).set( voter_claim_state{ false }, get_self() );
    }
 
 

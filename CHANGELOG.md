@@ -10,6 +10,36 @@ IMPROVEMENTS:
 
 BUG FIXES:
 
+## wax-3.4.3
+
+Follow-up to `wax-3.4.2` for the voter rewards of `eosio.system`. ABI change: action `repairvoters`
+removed; no table and no other action changes.
+
+Before deploying, `deploy/wax-3.4.2/repair.py scan` must end with `CLEAN` on the chain concerned.
+On a chain that has the `global.d` row (mainnet: `paused = 0`) the deploying transaction needs no
+extra action. On a chain without it, voter claims stay paused, as under `wax-3.4.2`, until
+`pausevclaims(false)` is called.
+
+BREAKING CHANGES:
+
+- `repairvoters` is removed. It settled the voter rows damaged before `wax-3.4.2`, and mainnet has
+  none left (scan of all 2,781,834 voter rows on 2026-12-29). A row with a negative share or rate is
+  still settled when its owner votes or changes its stake, but nobody else can settle it any more.
+  A chain that has such rows must run `wax-3.4.2` and its repair first, and must not resume claims
+  before that: a claim paid while damaged rows remain is paid too much.
+
+IMPROVEMENTS:
+
+- `init` writes the `global.d` row, not paused: a chain started on this code pays voter claims
+  without a `pausevclaims(false)` call. An absent row still means paused, so the upgrade of an
+  existing chain never resumes claims by itself. The two refusals a claim makes on its own
+  (negative total rate, share above the total) are unchanged.
+- Runbook for the claim pause: `docs/04_guides/15_runbook-voter-claim-pause.md`.
+- Tests for the cases the `wax-3.4.2` review named: a damaged row that claims before it is settled,
+  `delegatebw` and `undelegatebw` on a damaged row, `min_bps_voting_reward` above 1, a refused claim
+  inside another contract's transaction, and the upgrade from `wax-3.4.2` with claims open and
+  with claims paused.
+
 ## wax-3.4.2
 
 Security fix for the voter rewards of `eosio.system`. ABI change: new actions `repairvoters` and

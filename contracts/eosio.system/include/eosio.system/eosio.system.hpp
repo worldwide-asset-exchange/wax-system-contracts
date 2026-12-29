@@ -820,9 +820,10 @@ namespace eosiosystem {
    };
    typedef eosio::singleton< "global.c"_n, eosio_global_state8 > global_state8_singleton;
 
-   // Whether voter rewards can be claimed, set by pausevclaims. An absent row means paused: that
-   // is the state of mainnet at the upgrade that adds this table, and a reward is only correct
-   // once every damaged voter row has been settled (see repairvoters).
+   // Whether voter rewards can be claimed, set by pausevclaims. An absent row means paused: a
+   // chain upgraded from code older than wax-3.4.2 can hold voter rows with a negative share or
+   // rate, and a reward is only correct once none is left, so resuming is a decision someone has
+   // to take. A chain started on this code cannot have such rows: init writes the row, not paused.
    struct [[eosio::table("global.d"), eosio::contract("eosio.system")]] voter_claim_state {
       bool paused = true;
 
@@ -948,6 +949,8 @@ namespace eosiosystem {
           * - symbol is found and
           * - system token supply is greater than 0,
           * - and system contract wasn't already been initialized.
+          *
+          * Voter reward claims start open: the action writes the global.d row (see pausevclaims).
           *
           * @param version - the version, has to be 0,
           * @param core - the system symbol.
@@ -1324,30 +1327,14 @@ namespace eosiosystem {
          void voterclaim(const name owner);
 
          /**
-          * Repair voter rows whose reward accounting is negative.
-          *
-          * @details Up to wax-3.4.1 an account that unregistered as a proxy and then voted got a
-          * negative vote share rate, which drained the global total every voter's reward is
-          * divided by. This settles such rows and returns what they drained to the total. Rows
-          * that are not damaged, or do not exist, are skipped.
-          *
-          * No authority is required: a damaged row has one correct value, computed from the row
-          * itself, and no other row is changed.
-          *
-          * @param voters - the accounts to repair.
-          *
-          * @pre At least one of the rows is damaged
-          */
-         [[eosio::action]]
-         void repairvoters( const std::vector<name>& voters );
-
-         /**
           * Pause or resume voter reward claims.
           *
           * @details Applies to voterclaim and claimgbmvote. Rewards keep accruing while paused.
-          * Claims are paused until this action is first called: resume them only after a scan of
-          * the voters table shows no negative share or rate and both global totals equal the sums
-          * over all rows.
+          * It is the emergency switch for the reward accounting. A chain initialised with this
+          * code starts with claims open; a chain upgraded from code older than wax-3.4.2 has
+          * them paused until this action is first called. Resume only after a scan of the voters
+          * table shows no negative share or rate and both global totals equal the sums over all
+          * rows.
           *
           * @param paused - true to refuse claims, false to accept them.
           *
@@ -1785,7 +1772,6 @@ namespace eosiosystem {
        using setrngrate_action = eosio::action_wrapper<"setrngrate"_n, &system_contract::setrngrate>;
        using setinflation_action = eosio::action_wrapper<"setinflation"_n, &system_contract::setinflation>;
        using pausevclaims_action = eosio::action_wrapper<"pausevclaims"_n, &system_contract::pausevclaims>;
-       using repairvoters_action = eosio::action_wrapper<"repairvoters"_n, &system_contract::repairvoters>;
        using setguildcont_action = eosio::action_wrapper<"setguildcont"_n, &system_contract::setguildcont>;
        using setbpscale_action = eosio::action_wrapper<"setbpscale"_n, &system_contract::setbpscale>;
        using setbpdefscore_action = eosio::action_wrapper<"setbpdefscore"_n, &system_contract::setbpdefscore>;

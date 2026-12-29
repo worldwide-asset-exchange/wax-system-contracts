@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Find and repair the voter rows wax-3.4.0 left with a negative share or rate.
   ./repair.py scan                    read-only: list the damaged rows, compare the totals (works before the upgrade)
-  ./repair.py push <account> [perm]   after the upgrade: push repairvoters for every damaged row, scan again until CLEAN
+  ./repair.py push <account> [perm]   on wax-3.4.2 only (wax-3.4.3 removes repairvoters): push repairvoters for every damaged row, scan again until CLEAN
 repairvoters needs no authority over the rows: <account> only pays CPU (about 1.5 s for 34,000 rows) and NET.
 push needs cleos with <account>'s key in an unlocked wallet. env: CLEOS (default cleos), API, BATCH (default 500)."""
 import json, os, queue, subprocess, sys, threading, time, urllib.request, calendar
 
-HOSTS = ([os.environ["API"]] if os.environ.get("API") else []) + ["https://wax.greymass.com", "https://api.waxsweden.org", "https://wax.eosphere.io", "https://api.wax.alohaeos.com", "https://wax.eosusa.io"]
+# API set: that endpoint only (it may be another chain). Otherwise the public mainnet endpoints.
+HOSTS = [os.environ["API"]] if os.environ.get("API") else ["https://wax.greymass.com", "https://api.waxsweden.org", "https://wax.eosphere.io", "https://api.wax.alohaeos.com", "https://wax.eosusa.io"]
 WASM = "0f6cc4d64ec635833352efe3440817760038d2cfb93aedf14361c1eefff03952"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHARDS, THREADS = 1024, 15
