@@ -16,10 +16,3 @@ contracts/eosio.system/src/voting.cpp|C4|weighted_votes
 # fee >= min_powerup_fee check.
 contracts/eosio.system/src/eosio.system.cpp|C6-setter|setrngrate/max_pool_rng
 contracts/eosio.system/src/powerup.cpp|C3|powerup/max_payment
-
-# wax-3.4.2: repairvoters is called without authority on purpose. A damaged voter row has one
-# correct value, computed from the row itself; the action changes no other row, skips rows
-# that are not damaged, and fails when it repairs nothing. After the repair of 2026-12-23 no
-# row can become damaged again, so the action has no work left: remove it in the next
-# release, and this line with it.
-contracts/eosio.system/include/eosio.system/eosio.system.hpp|A1|repairvoters

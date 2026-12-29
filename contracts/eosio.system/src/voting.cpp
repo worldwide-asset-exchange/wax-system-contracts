@@ -464,10 +464,13 @@ namespace eosiosystem {
       // A reward is the voter's share of the total, so it is only correct while the totals are the
       // sums over the voter rows. Two states say they are not, and both are refused (fail closed)
       // rather than paid from the bucket, whatever pausevclaims says:
-      // - a negative total rate. No voter has a negative rate, so this means damaged rows are
-      //   still waiting for repairvoters; until then the total is short and every claim overpays.
-      // - a share above the total. With the rate positive again but the repair unfinished, the
+      // - a negative total rate. No voter has a negative rate, so this means rows damaged before
+      //   wax-3.4.2 are not settled yet (update_voter_votepay_share settles one when its owner
+      //   votes or changes stake); until then the total is short and every claim overpays.
+      // - a share above the total. With the rate positive again but rows still unsettled, the
       //   total can still be smaller than one voter's share; paying it would empty the bucket.
+      // They are a backstop, not the protection: a share just below a short total is paid, and
+      // paid too much. Claims must not be resumed on a chain that still has such rows.
       check( _gstate.total_voteshare_change_rate >= 0, "voter claims are paused: the total vote share rate is negative" );
       check(_gstate.total_unpaid_voteshare > 0, "no rewards available.");
 
@@ -495,8 +498,10 @@ namespace eosiosystem {
    void system_contract::update_voter_votepay_share(const voters_table::const_iterator& voter_itr) {
       auto ct = current_time_point();
       // A row can carry a negative share or rate from before the rate was limited to the voter's
-      // own stake. The voter is owed the non-negative part; drained_voteshare is what the negative
-      // part took from the global total, and it is returned below. It is zero for every other row.
+      // own stake (wax-3.4.2). The voter is owed the non-negative part; drained_voteshare is what
+      // the negative part took from the global total, and it is returned below. It is zero for
+      // every other row. Mainnet's rows were all settled on 2026-12-23; this stays for chains
+      // that were not repaired.
       double new_unpaid_voteshare = non_negative_vote_weight( voter_itr->unpaid_voteshare );
       double drained_voteshare    = non_negative_vote_weight( -voter_itr->unpaid_voteshare );
       if (voter_itr->unpaid_voteshare_last_updated != time_point() && voter_itr->unpaid_voteshare_last_updated < current_time_point()) {
@@ -533,20 +538,6 @@ namespace eosiosystem {
    void system_contract::pausevclaims( bool paused ) {
       require_auth( get_self() );
       voter_claim_state_singleton( get_self(), get_self().value ).set( voter_claim_state{ paused }, get_self() );
-   }
-
-   void system_contract::repairvoters( const std::vector<name>& voters ) {
-      bool repaired = false;
-      for( const auto& owner : voters ) {
-         auto voter = _voters.find( owner.value );
-         // Skip rather than fail, so one row settled by its owner in the meantime cannot block a batch.
-         if( voter == _voters.end() || ( voter->unpaid_voteshare >= 0 && voter->unpaid_voteshare_change_rate >= 0 ) ) {
-            continue;
-         }
-         update_voter_votepay_share( voter );
-         repaired = true;
-      }
-      check( repaired, "no damaged vote share to repair" );
    }
 
    void system_contract::propagate_weight_change( const voter_info& voter ) {
